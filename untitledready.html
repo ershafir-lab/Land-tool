@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Land Tool — Mobile Grouped Toolbar</title>
+<style>
+  html,body{
+    height:100%;
+    margin:0;
+    font-family:Arial,Helvetica,sans-serif;
+    background:#f3f6f9;
+  }
+
+  /* TOOLBAR LAYOUT */
+
+  #toolbar{
+    background:#222;
+    color:#fff;
+    padding:6px 8px;
+    box-sizing:border-box;
+  }
+  .toolbar-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-bottom:4px;
+  }
+  .toolbar-row-slim{
+    margin-top:2px;
+  }
+  .toolbar-group{
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px;
+    align-items:center;
+    background:#111;
+    padding:4px 6px;
+    border-radius:8px;
+  }
+  .group-label{
+    font-size:11px;
+    color:#bbbbbb;
+    margin-right:4px;
+    white-space:nowrap;
+  }
+
+  button{
+    background:#333;
+    color:#fff;
+    border:none;
+    padding:6px 8px;
+    border-radius:6px;
+    font-size:12px;
+    min-width:60px;
+  }
+  button.active{background:#0a84ff;}
+  button:hover{background:#444;cursor:pointer;}
+
+  /* inputs row */
+
+  #scaleInput,#dimTextInput{
+    width:64px;
+    padding:4px 6px;
+    border-radius:4px;
+    border:1px solid #ccc;
+    font-size:11px;
+  }
+  .tiny-btn{
+    min-width:30px;
+    padding:4px 6px;
+    font-size:11px;
+  }
+  .label-small{
+    font-size:11px;
+    color:#ffffff;
+    white-space:nowrap;
+  }
+
+  /* canvas & overlays */
+
+  #canvasContainer{
+    position:relative;
+    width:100vw;
+    min-height:200px;
+    background:#fff;
+    overflow:hidden;
+  }
+  canvas{
+    background:#fff;
+    touch-action:none;
+    display:block;
+  }
+  #msg{
+    position:fixed;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:12px;
+    background:rgba(0,0,0,0.7);
+    color:#fff;
+    padding:8px 12px;
+    border-radius:8px;
+    display:none;
+    z-index:50;
+    font-size:13px;
+  }
+  #report{
+    position:fixed;
+    right:12px;
+    top:76px;
+    width:380px;
+    max-height:66vh;
+    overflow:auto;
+    background:#fff;
+    border:1px solid #ccc;
+    padding:12px;
+    border-radius:8px;
+    display:none;
+    z-index:60;
+  }
+  #report h3{margin:0 0 8px 0;}
+  #reportClose{
+    position:absolute;
+    right:8px;
+    top:8px;
+    border:none;
+    background:transparent;
+    cursor:pointer;
+    font-size:16px;
+  }
+
+  @media (max-width:480px){
+    button{
+      min-width:54px;
+      padding:5px 7px;
+      font-size:11px;
+    }
+    #report{
+      width:88vw;
+      right:4vw;
+      top:80px;
+    }
+  }
+</style>
+<script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+
+  <!-- ROW 1: DRAW + EDIT -->
+  <div class="toolbar-row">
+    <div class="toolbar-group">
+      <span class="group-label">Draw</span>
+      <button id="btnDraw">Draw</button>
+      <button id="btnTriSelect">Triangle</button>
+      <button id="btnPointFrom2">Point2</button>
+      <button id="btnSetDim">Set Dim</button>
+      <button id="btnPan">Pan</button>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="group-label">Edit</span>
+      <button id="btnUndo">Undo</button>
+      <button id="btnRedo">Redo</button>
+      <button id="btnCalcAll">Calc All</button>
+    </div>
+  </div>
+
+  <!-- ROW 2: PROJECT + EXPORT -->
+  <div class="toolbar-row">
+    <div class="toolbar-group">
+      <span class="group-label">Project</span>
+      <button id="btnSave">Save</button>
+      <button id="btnLoad">Load</button>
+      <button id="btnReset">Reset</button>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="group-label">Export</span>
+      <button id="btnExportPNG">PNG</button>
+      <button id="btnExportPNGHi">PNG Hi</button>
+      <button id="btnExportPDF">PDF</button>
+    </div>
+  </div>
+
+  <!-- ROW 3: SCALE + DIM TEXT -->
+  <div class="toolbar-row toolbar-row-slim">
+    <div class="toolbar-group">
+      <span class="group-label">View</span>
+
+      <span class="label-small">px/ft</span>
+      <input id="scaleInput" type="number" min="1" max="500" step="1" value="10">
+      <button id="btnApplyScale" class="tiny-btn">Set</button>
+      <button id="btnDecScale" class="tiny-btn">-</button>
+      <button id="btnIncScale" class="tiny-btn">+</button>
+
+      <span class="label-small" style="margin-left:8px;">Dim Txt</span>
+      <input id="dimTextInput" type="number" min="6" max="72" step="1" value="14">
+      <button id="btnApplyDimText" class="tiny-btn">Set</button>
+      <button id="btnDecDim" class="tiny-btn">-</button>
+      <button id="btnIncDim" class="tiny-btn">+</button>
+    </div>
+  </div>
+
+</div>
+
+<div id="canvasContainer"><canvas id="canvas"></canvas></div>
+<div id="msg"></div>
+
+<div id="report">
+  <button id="reportClose">✕</button>
+  <h3>Area Report</h3>
+  <div id="reportContent" style="font-size:13px;color:#111"></div>
+</div>
+
+<script>
+/* ====== CORE SETUP ====== */
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const container = document.getElementById("canvasContainer");
+const toolbar = document.getElementById("toolbar");
+const msgEl = document.getElementById("msg");
+const report = document.getElementById("report");
+const reportContent = document.getElementById("reportContent");
+const reportClose = document.getElementById("reportClose");
+
+const btnPan = document.getElementById("btnPan");
+const btnDraw = document.getElementById("btnDraw");
+const btnPointFrom2 = document.getElementById("btnPointFrom2");
+const btnTriSelect = document.getElementById("btnTriSelect");
+const btnSetDim = document.getElementById("btnSetDim");
+const btnCalcAll = document.getElementById("btnCalcAll");
+const btnUndo = document.getElementById("btnUndo");
+const btnRedo = document.getElementById("btnRedo");
+const btnSave = document.getElementById("btnSave");
+const btnLoad = document.getElementById("btnLoad");
+const btnReset = document.getElementById("btnReset");
+const btnExportPNG = document.getElementById("btnExportPNG");
+const btnExportPDF = document.getElementById("btnExportPDF");
+const btnExportPNGHi = document.getElementById("btnExportPNGHi");
+
+const scaleInput = document.getElementById("scaleInput");
+const btnApplyScale = document.getElementById("btnApplyScale");
+const btnIncScale = document.getElementById("btnIncScale");
+const btnDecScale = document.getElementById("btnDecScale");
+const dimTextInput = document.getElementById("dimTextInput");
+const btnApplyDimText = document.getElementById("btnApplyDimText");
+const btnIncDim = document.getElementById("btnIncDim");
+const btnDecDim = document.getElementById("btnDecDim");
+
+let DPR = Math.max(1, window.devicePixelRatio || 1);
+let scale = Number(scaleInput.value) || 10; // pixels per foot
+let dimensionTextSize = Number(dimTextInput.value) || 14;
+let offsetX = 0, offsetY = 0;
+let points = [], lines = [], triangles = [];
+let nextName = "A";
+let history = [], redoStack = [];
+const HISTORY_LIMIT = 1000;
+
+const SNAP = 28;
+let mode = null; // 'line', 'tri', 'setDim', 'pointFrom2', null
+let isPanMode = false; // Pan Mode toggle
+let isPanning = false;
+let panStartClient = null;
+let startOffset = null;
+let dragStart = null, dragPreview = null;
+let triPick = [];
+let twoSession = null;
+let activeTouches = {};
+let lastTouchDist = null;
+
+const MIN_SCALE = 1, MAX_SCALE = 500;
+let drawScheduled = false;
+
+/* Dynamic canvas height based on toolbar */
+function updateContainerHeight(){
+  const vh = window.innerHeight || document.documentElement.clientHeight || 600;
+  const tb = toolbar.offsetHeight || 0;
+  const h = Math.max(150, vh - tb);
+  container.style.height = h + "px";
+  scheduleDraw();
+}
+
+/* ===== UTILITIES ===== */
+
+function scheduleDraw() {
+  if (drawScheduled) return;
+  drawScheduled = true;
+  requestAnimationFrame(()=>{
+    drawScheduled=false;
+    draw();
+  });
+}
+
+function showMsg(t, ms=1200){
+  msgEl.textContent = t;
+  msgEl.style.display='block';
+  clearTimeout(msgEl._t);
+  msgEl._t = setTimeout(()=> msgEl.style.display='none', ms);
+}
+
+function deepSnapshot(){
+  return JSON.stringify({
+    points: points.map(p=>({name:p.name,x:p.x,y:p.y,temp:!!p.temp})),
+    lines: lines.map(l=>({p1:l.p1,p2:l.p2,length:l.length})),
+    triangles: triangles.map(t=>({pts:[...t.pts],area:t.area})),
+    nextName,
+    scale,
+    offsetX,
+    offsetY,
+    dimensionTextSize
+  });
+}
+function pushHistory(){
+  try{
+    history.push(deepSnapshot());
+    if(history.length>HISTORY_LIMIT) history.shift();
+    redoStack=[];
+    updateUndoButtons();
+  }catch(e){console.error(e);}
+}
+function restoreSnapshot(jsonStr){
+  try{
+    const s = JSON.parse(jsonStr||'{}');
+    points = (s.points||[]).map(p=>({name:p.name,x:Number(p.x),y:Number(p.y),temp:!!p.temp}));
+    lines = (s.lines||[]).map(l=>({p1:l.p1,p2:l.p2,length:Number(l.length)}));
+    triangles = (s.triangles||[]).map(t=>({pts:[...t.pts],area:Number(t.area)}));
+    nextName = computeNextNameFromPoints();
+    scale = typeof s.scale==='number'?s.scale:scale;
+    offsetX = typeof s.offsetX==='number'?s.offsetX:0;
+    offsetY = typeof s.offsetY==='number'?s.offsetY:0;
+    dimensionTextSize = typeof s.dimensionTextSize==='number'?s.dimensionTextSize:dimensionTextSize;
+  }catch(e){console.error(e);}
+  scaleInput.value=Math.round(scale);
+  dimTextInput.value=Math.round(dimensionTextSize);
+  scheduleDraw();
+  updateUndoButtons();
+}
+function undo(){
+  if(!history.length){ showMsg('Nothing to undo'); return;}
+  try{
+    const last = history.pop();
+    redoStack.push(deepSnapshot());
+    restoreSnapshot(last);
+  }catch(e){console.error(e); showMsg('Undo failed'); }
+}
+function redo(){
+  if(!redoStack.length){ showMsg('Nothing to redo'); return;}
+  try{
+    history.push(deepSnapshot());
+    const next = redoStack.pop();
+    restoreSnapshot(next);
+  }catch(e){console.error(e); showMsg('Redo failed'); }
+}
+function updateUndoButtons(){
+  btnUndo.disabled = history.length===0;
+  btnRedo.disabled = redoStack.length===0;
+}
+
+function computeNextNameFromPoints(){
+  const names = (points||[]).map(p=>p.name).filter(n=>/^[A-Z]+$/.test(n));
+  if(!names.length) return 'A';
+  function nameToNum(s){let v=0; for(let i=0;i<s.length;i++) v=v*26+(s.charCodeAt(i)-64); return v;}
+  let max=0;
+  names.forEach(n=>{const v=nameToNum(n); if(v>max) max=v;});
+  let next = max+1;
+  let out='';
+  while(next>0){
+    const rem=(next-1)%26;
+    out = String.fromCharCode(65+rem)+out;
+    next=Math.floor((next-1)/26);
+  }
+  return out||'A';
+}
+function incName(name){
+  if(typeof name!=='string' || !/^[A-Z]+$/.test(name)) name='A';
+  let n=0;
+  for(let i=0;i<name.length;i++) n=n*26+(name.charCodeAt(i)-64);
+  n=n+1;
+  let out='';
+  while(n>0){
+    const rem=(n-1)%26;
+    out=String.fromCharCode(65+rem)+out;
+    n=Math.floor((n-1)/26);
+  }
+  return out;
+}
+function makePoint(x,y,opts){
+  if(typeof nextName!=='string' || !/^[A-Z]+$/.test(nextName))
+    nextName = computeNextNameFromPoints();
+  const name = nextName;
+  nextName = incName(nextName);
+  const p = Object.assign({name,x:Number(x),y:Number(y)}, opts||{});
+  points.push(p);
+  return p;
+}
+
+function fitCanvas(){
+  const r = container.getBoundingClientRect();
+  DPR = Math.max(1, window.devicePixelRatio||1);
+  const cssW = Math.max(150,Math.floor(r.width));
+  const cssH = Math.max(150,Math.floor(r.height));
+  canvas.style.width = cssW+'px';
+  canvas.style.height = cssH+'px';
+  canvas.width = Math.floor(cssW*DPR);
+  canvas.height = Math.floor(cssH*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+function worldToScreen(x,y){
+  return { x: x*scale + offsetX, y: y*scale + offsetY };
+}
+function screenToWorld(cx,cy){
+  return { x: (cx - offsetX)/scale, y: (cy - offsetY)/scale };
+}
+function clientToCanvas(cx,cy){
+  const r = canvas.getBoundingClientRect();
+  return { cx: cx - r.left, cy: cy - r.top };
+}
+function snapAt(cx,cy){
+  for(const p of points){
+    if(p.temp) continue;
+    const s = worldToScreen(p.x,p.y);
+    if(Math.hypot(s.x-cx,s.y-cy)<=SNAP) return p;
+  }
+  return null;
+}
+function triArea(A,B,C){
+  const a=Math.hypot(B.x-C.x,B.y-C.y);
+  const b=Math.hypot(A.x-C.x,A.y-C.y);
+  const c=Math.hypot(A.x-B.x,A.y-B.y);
+  const s=(a+b+c)/2;
+  return Math.sqrt(Math.max(0,s*(s-a)*(s-b)*(s-c)));
+}
+function fmt(n){ return Number(n).toFixed(2); }
+
+/* ===== DRAWING ===== */
+
+function draw(){
+  fitCanvas();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.lineWidth = 2;
+  ctx.font = dimensionTextSize + 'px Arial';
+
+  // lines
+  for(const L of lines){
+    const A = points.find(p=>p.name===L.p1), B = points.find(p=>p.name===L.p2);
+    if(!A||!B) continue;
+    const sA = worldToScreen(A.x,A.y), sB = worldToScreen(B.x,B.y);
+    ctx.beginPath(); ctx.moveTo(sA.x,sA.y); ctx.lineTo(sB.x,sB.y); ctx.strokeStyle='#000'; ctx.stroke();
+    ctx.fillStyle = '#1e90ff';
+    ctx.fillText(fmt(L.length)+' ft', (sA.x+sB.x)/2+6, (sA.y+sB.y)/2 - 6);
+  }
+
+  // triangles
+  ctx.font = dimensionTextSize + 'px Arial';
+  for(const t of triangles){
+    const A = points.find(p=>p.name===t.pts[0]),
+          B = points.find(p=>p.name===t.pts[1]),
+          C = points.find(p=>p.name===t.pts[2]);
+    if(!A||!B||!C) continue;
+    const sA = worldToScreen(A.x,A.y),
+          sB = worldToScreen(B.x,B.y),
+          sC = worldToScreen(C.x,C.y);
+    ctx.beginPath(); ctx.moveTo(sA.x,sA.y); ctx.lineTo(sB.x,sB.y); ctx.lineTo(sC.x,sC.y); ctx.closePath();
+    ctx.fillStyle='rgba(144,238,144,0.30)'; ctx.fill();
+    ctx.strokeStyle='rgba(0,100,0,0.8)'; ctx.stroke();
+    const cx = (A.x+B.x+C.x)/3, cy = (A.y+B.y+C.y)/3;
+    const sc = worldToScreen(cx,cy);
+    ctx.fillStyle='black';
+    ctx.fillText(fmt(isFinite(t.area)?t.area:0)+' ft²', sc.x-22, sc.y);
+  }
+
+  // temp intersection points for Point2
+  if(twoSession && Array.isArray(twoSession.tempNames)){
+    for(const nm of twoSession.tempNames){
+      const p = points.find(pp=>pp.name===nm); if(!p) continue;
+      const s = worldToScreen(p.x,p.y);
+      ctx.beginPath(); ctx.arc(s.x,s.y,12,0,Math.PI*2); ctx.fillStyle='black'; ctx.fill();
+      ctx.fillStyle='white'; ctx.font='11px Arial'; ctx.fillText(p.name, s.x+8, s.y-6);
+    }
+  }
+
+  // normal points
+  ctx.font='12px Arial';
+  for(const p of points.filter(pp=>!pp.temp)){
+    const s = worldToScreen(p.x,p.y);
+    ctx.beginPath(); ctx.arc(s.x,s.y,5,0,Math.PI*2); ctx.fillStyle='red'; ctx.fill();
+    ctx.fillStyle='black'; ctx.fillText(p.name, s.x+8, s.y-8);
+  }
+
+  // preview line
+  if(dragStart && dragPreview && !isPanning){
+    const s1 = worldToScreen(dragStart.x, dragStart.y),
+          s2 = worldToScreen(dragPreview.x, dragPreview.y);
+    ctx.setLineDash([6,6]);
+    ctx.beginPath(); ctx.moveTo(s1.x,s1.y); ctx.lineTo(s2.x,s2.y);
+    ctx.strokeStyle='#666'; ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+/* prevent default multi-touch behaviors on canvas container */
+(function(){
+  const ev=['touchstart','touchmove','touchend'];
+  ev.forEach(v=>container.addEventListener(v,e=>{
+    if(e.touches && e.touches.length>1) e.preventDefault();
+  },{passive:false}));
+})();
+
+/* ===== POINTER HANDLING ===== */
+
+let pointerDownInfo = {};
+
+canvas.addEventListener('pointerdown', e => {
+  pointerDownInfo[e.pointerId] = { x: e.clientX, y: e.clientY, t: Date.now() };
+  activeTouches[e.pointerId] = { x: e.clientX, y: e.clientY };
+
+  // Pan Mode ON: start panning
+  if(isPanMode){
+    isPanning = true;
+    panStartClient = { x: e.clientX, y: e.clientY };
+    startOffset = { x: offsetX, y: offsetY };
+    dragStart = null; dragPreview = null; mode = null;
+    return;
+  }
+
+  // normal behavior when Pan OFF
+  if(mode === null){
+    panStartClient = { x: e.clientX, y: e.clientY };
+    startOffset = { x: offsetX, y: offsetY };
+    lastTouchDist = null;
+  } else {
+    panStartClient = null;
+  }
+
+  if(mode === 'line'){
+    const { cx, cy } = clientToCanvas(e.clientX, e.clientY);
+    const snap = snapAt(cx, cy);
+    if(snap){
+      dragStart = { name: snap.name, x: snap.x, y: snap.y };
+    } else {
+      const w = screenToWorld(cx, cy);
+      const p = makePoint(w.x, w.y);
+      dragStart = { name: p.name, x: p.x, y: p.y };
+    }
+    dragPreview = { x: dragStart.x, y: dragStart.y };
+    scheduleDraw();
+    return;
+  }
+});
+
+canvas.addEventListener('pointermove', e => {
+  activeTouches[e.pointerId] = { x: e.clientX, y: e.clientY };
+  const ids = Object.keys(activeTouches);
+
+  // two-finger pinch zoom
+  if(ids.length === 2){
+    const t1 = activeTouches[ids[0]], t2 = activeTouches[ids[1]];
+    const dx = t2.x - t1.x, dy = t2.y - t1.y;
+    const dist = Math.hypot(dx,dy);
+    const midX = (t1.x + t2.x)/2, midY = (t1.y + t2.y)/2;
+    if(lastTouchDist !== null){
+      const zoom = dist / lastTouchDist;
+      let newScale = scale * zoom;
+      newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+      const rect = canvas.getBoundingClientRect();
+      const cmx = midX - rect.left, cmy = midY - rect.top;
+      const worldBefore = screenToWorld(cmx, cmy);
+      scale = newScale;
+      const screenAfter = worldToScreen(worldBefore.x, worldBefore.y);
+      offsetX += cmx - screenAfter.x;
+      offsetY += cmy - screenAfter.y;
+      scaleInput.value = Math.round(scale);
+      scheduleDraw();
+    }
+    lastTouchDist = dist;
+    return;
+  }
+
+  // single pointer moves
+  if(isPanMode && isPanning){
+    const dx = e.clientX - panStartClient.x;
+    const dy = e.clientY - panStartClient.y;
+    offsetX = startOffset.x + dx;
+    offsetY = startOffset.y + dy;
+    scheduleDraw();
+    return;
+  }
+
+  if(panStartClient && !isPanMode){
+    if(mode === null){
+      offsetX = startOffset.x + (e.clientX - panStartClient.x);
+      offsetY = startOffset.y + (e.clientY - panStartClient.y);
+      scheduleDraw();
+      return;
+    }
+  }
+
+  if(mode === 'line' && dragStart){
+    const { cx, cy } = clientToCanvas(e.clientX, e.clientY);
+    dragPreview = screenToWorld(cx, cy);
+    scheduleDraw();
+    return;
+  }
+});
+
+canvas.addEventListener('pointerup', e => {
+  const down = pointerDownInfo[e.pointerId];
+  const isTap = down && (Date.now()-down.t < 350) &&
+                (Math.hypot(e.clientX-down.x, e.clientY-down.y) < 8);
+  delete pointerDownInfo[e.pointerId];
+  delete activeTouches[e.pointerId];
+  if(Object.keys(activeTouches).length < 2) lastTouchDist = null;
+
+  const { cx, cy } = clientToCanvas(e.clientX, e.clientY);
+
+  if(isPanMode && isPanning){
+    isPanning = false; panStartClient = null; startOffset = null;
+    scheduleDraw();
+    return;
+  }
+
+  if(mode === 'line' && dragStart && dragPreview){
+    const dirX = dragPreview.x - dragStart.x, dirY = dragPreview.y - dragStart.y;
+    const L = Math.hypot(dirX,dirY);
+    if(L < 1e-9){ dragStart=null; dragPreview=null; mode=null; scheduleDraw(); return; }
+    const ux = dirX / L, uy = dirY / L;
+    const input = prompt('Enter distance (feet):');
+    if(!input || isNaN(parseFloat(input))){
+      dragStart=null; dragPreview=null; mode=null; scheduleDraw(); return;
+    }
+    const dist = Number(input);
+    pushHistory();
+    const fx = dragStart.x + ux * dist, fy = dragStart.y + uy * dist;
+    const EPS = 0.05;
+    let existing = null;
+    for(const p of points){
+      if(!p.temp && Math.hypot(p.x-fx,p.y-fy) <= EPS){ existing = p; break; }
+    }
+    let endPoint = existing ? existing : makePoint(fx,fy);
+    lines.push({ p1: dragStart.name, p2: endPoint.name, length: dist });
+    dragStart = null; dragPreview = null; mode = null; scheduleDraw(); return;
+  }
+
+  // set-dimension
+  if(mode === 'setDim' && isTap){
+    const pick = pickLineNear(cx,cy);
+    if(!pick){ showMsg('Tap closer to a line'); return; }
+    const L = lines[pick.index];
+    const p1 = points.find(p=>p.name===L.p1), p2 = points.find(p=>p.name===L.p2);
+    if(!p1||!p2){ showMsg('Line invalid'); mode=null; return; }
+    const curLen = Math.hypot(p2.x-p1.x,p2.y-p1.y);
+    while(true){
+      const inStr = prompt(`Current length ${fmt(curLen)} ft.\nEnter new length (ft) or Cancel to abort:`);
+      if(inStr===null){ showMsg('Cancelled'); mode=null; return; }
+      if(inStr.trim()===''){ alert('Please enter a number or Cancel.'); continue; }
+      const newLen = Number(inStr);
+      if(!isFinite(newLen)||newLen<=0){ alert('Invalid length. Enter a positive number.'); continue; }
+      const connectedToP2 = lines.filter(ln=>ln.p1===p2.name||ln.p2===p2.name).length;
+      if(connectedToP2>1){
+        const conf = prompt(`Endpoint ${p2.name} connects to ${connectedToP2} lines. Type MOVE to move this endpoint, or CANCEL to abort.`);
+        if(conf===null){ showMsg('Cancelled'); mode=null; return; }
+        if(conf.trim().toLowerCase()!=='move'){ alert('Type MOVE to confirm.'); continue; }
+      }
+      pushHistory();
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const d = Math.hypot(dx,dy)||1;
+      const ux = dx/d, uy = dy/d;
+      p2.x = p1.x + ux*newLen; p2.y = p1.y + uy*newLen;
+      for(const ln of lines){
+        const A=points.find(p=>p.name===ln.p1), B=points.find(p=>p.name===ln.p2);
+        if(!A||!B) continue;
+        ln.length = Math.hypot(A.x-B.x,A.y-B.y);
+      }
+      for(const t of triangles){
+        const A=points.find(p=>p.name===t.pts[0]),
+              B=points.find(p=>p.name===t.pts[1]),
+              C=points.find(p=>p.name===t.pts[2]);
+        if(!A||!B||!C) continue;
+        t.area = triArea(A,B,C);
+      }
+      mode=null; scheduleDraw(); showMsg('Length updated'); return;
+    }
+  }
+
+  // triangle creation
+  if(mode==='tri' && isTap){
+    const snap = snapAt(cx,cy);
+    if(!snap){ showMsg('Tap near a point'); return; }
+    if(!triPick.includes(snap.name)) triPick.push(snap.name);
+    scheduleDraw();
+    if(triPick.length===3){
+      const A=points.find(p=>p.name===triPick[0]),
+            B=points.find(p=>p.name===triPick[1]),
+            C=points.find(p=>p.name===triPick[2]);
+      const ar = triArea(A,B,C);
+      if(confirm(`Triangle ${triPick.join('-')} area = ${fmt(isFinite(ar)?ar:0)} sq.ft\nSave & shade?`)){
+        pushHistory();
+        triangles.push({pts:[...triPick], area:isFinite(ar)?ar:0});
+      }
+      triPick=[]; mode=null; scheduleDraw(); return;
+    }
+  }
+
+  // point-from-2
+  if(mode==='pointFrom2' && isTap){
+    if(!twoSession||!Array.isArray(twoSession.tempNames)){
+      twoSession=null; mode=null; scheduleDraw(); return;
+    }
+    for(const nm of twoSession.tempNames.slice()){
+      const p = points.find(pp=>pp.name===nm); if(!p) continue;
+      const s = worldToScreen(p.x,p.y);
+      const dx = s.x - cx, dy = s.y - cy;
+      if(Math.hypot(dx,dy) <= 14){
+        pushHistory();
+        p.temp=false;
+        const keep = p.name;
+        points = points.filter(pt=>!(pt.temp && twoSession.tempNames.includes(pt.name) && pt.name!==keep));
+        const A = points.find(pp=>pp.name===twoSession.base1),
+              B = points.find(pp=>pp.name===twoSession.base2);
+        if(A&&B){
+          const d1=Math.hypot(p.x-A.x,p.y-A.y),
+                d2=Math.hypot(p.x-B.x,p.y-B.y);
+          lines.push({p1:A.name,p2:keep,length:d1});
+          lines.push({p1:B.name,p2:keep,length:d2});
+        }
+        twoSession=null; mode=null; scheduleDraw(); return;
+      }
+    }
+    points = points.filter(pt=>!(pt.temp && twoSession && twoSession.tempNames && twoSession.tempNames.includes(pt.name)));
+    twoSession=null; mode=null; scheduleDraw(); return;
+  }
+
+  panStartClient = null;
+});
+
+/* helpers for setDim */
+
+function distancePointToSegment(px,py,x1,y1,x2,y2){
+  const A={x:x1,y:y1}, B={x:x2,y:y2}, P={x:px,y:py};
+  const ABx=B.x-A.x, ABy=B.y-A.y;
+  const t = ((P.x-A.x)*ABx + (P.y-A.y)*ABy) / (ABx*ABx + ABy*ABy);
+  const tt = Math.max(0,Math.min(1,t));
+  const closest = { x: A.x + ABx*tt, y: A.y + ABy*tt };
+  return Math.hypot(P.x-closest.x,P.y-closest.y);
+}
+function pickLineNear(cx,cy){
+  let best=null;
+  for(let i=0;i<lines.length;i++){
+    const L=lines[i];
+    const A=points.find(p=>p.name===L.p1), B=points.find(p=>p.name===L.p2);
+    if(!A||!B) continue;
+    const sA=worldToScreen(A.x,A.y), sB=worldToScreen(B.x,B.y);
+    const d = distancePointToSegment(cx,cy,sA.x,sA.y,sB.x,sB.y);
+    if(d<=SNAP){ if(!best||d<best.d) best={index:i,d}; }
+  }
+  return best;
+}
+
+/* extra touchmove handler (mobile pinch) */
+canvas.addEventListener('touchmove', function(e){
+  if(e.touches && e.touches.length===2){
+    e.preventDefault();
+    const t1=e.touches[0], t2=e.touches[1];
+    const dx=t2.clientX-t1.clientX, dy=t2.clientY-t1.clientY;
+    const dist=Math.hypot(dx,dy);
+    const midX=(t1.clientX+t2.clientX)/2, midY=(t1.clientY+t2.clientY)/2;
+    if(lastTouchDist !== null){
+      const zoom = dist / lastTouchDist;
+      let newScale = scale * zoom;
+      newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+      const rect = canvas.getBoundingClientRect();
+      const cmx = midX - rect.left, cmy = midY - rect.top;
+      const worldBefore = screenToWorld(cmx,cmy);
+      scale = newScale;
+      const screenAfter = worldToScreen(worldBefore.x, worldBefore.y);
+      offsetX += cmx - screenAfter.x;
+      offsetY += cmy - screenAfter.y;
+      scaleInput.value = Math.round(scale);
+      scheduleDraw();
+    }
+    lastTouchDist = dist;
+  }
+},{ passive:false });
+
+/* ===== UI BUTTON HANDLERS ===== */
+
+btnDraw.addEventListener('click', ()=>{
+  if(isPanMode) return showMsg('Turn off Pan Mode to draw');
+  mode='line';
+  showMsg('Draw mode');
+});
+btnTriSelect.addEventListener('click', ()=>{
+  if(isPanMode) return showMsg('Turn off Pan Mode to create triangle');
+  mode='tri'; triPick=[];
+  showMsg('Tap 3 points');
+});
+btnPointFrom2.addEventListener('click', ()=>{
+  if(isPanMode) return showMsg('Turn off Pan Mode to use Point-from-2');
+  if(points.length<2) return alert('Need at least two existing points.');
+  const a = prompt('Enter first base point name (A):'); if(!a) return;
+  const b = prompt('Enter second base point name (B):'); if(!b) return;
+  const A = points.find(p=>p.name===a), B = points.find(p=>p.name===b);
+  if(!A||!B) return alert('Invalid point names.');
+  const d1 = parseFloat(prompt(`Distance from ${a} (ft):`)); if(isNaN(d1)) return alert('Invalid');
+  const d2 = parseFloat(prompt(`Distance from ${b} (ft):`)); if(isNaN(d2)) return alert('Invalid');
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const d = Math.hypot(dx,dy);
+  if(d > d1 + d2 || d < Math.abs(d1-d2)) return alert('No intersection for given distances');
+  const aParam = (d1*d1 - d2*d2 + d*d)/(2*d);
+  const h = Math.sqrt(Math.max(0,d1*d1 - aParam*aParam));
+  const xm = A.x + aParam*dx/d, ym = A.y + aParam*dy/d;
+  const rx = -dy*(h/d), ry = dx*(h/d);
+  const C1 = { x: xm + rx, y: ym + ry }, C2 = { x: xm - rx, y: ym - ry };
+  const t1 = makePoint(C1.x,C1.y,{temp:true});
+  const t2 = makePoint(C2.x,C2.y,{temp:true});
+  twoSession = { base1: A.name, base2: B.name, tempNames: [t1.name, t2.name] };
+  mode='pointFrom2';
+  showMsg('Two intersections shown. Tap one to accept; tap outside to cancel.');
+  scheduleDraw();
+});
+btnSetDim.addEventListener('click', ()=>{
+  if(isPanMode) return showMsg('Turn off Pan Mode to set dimension');
+  mode='setDim';
+  showMsg('Tap a line to set its length');
+});
+btnUndo.addEventListener('click', undo);
+btnRedo.addEventListener('click', redo);
+
+btnCalcAll.addEventListener('click', ()=>{
+  if(triangles.length===0) { alert('No saved triangles'); return; }
+  let total = triangles.reduce((s,t)=>s+(isFinite(t.area)?t.area:0),0);
+  let marla = total/272.25, kanal = marla/20;
+  let html = `<div><strong>Saved Triangles: ${triangles.length}</strong></div><hr/>`;
+  triangles.forEach((t,i)=>
+    html += `<div style="margin-bottom:6px;">${i+1}) ${t.pts.join('-')} -> ${fmt(isFinite(t.area)?t.area:0)} sq.ft</div>`
+  );
+  html += `<hr/><div><strong>Total Area:</strong> ${fmt(total)} sq.ft | ${fmt(marla)} marla | ${fmt(kanal)} kanal</div>`;
+  reportContent.innerHTML = html;
+  report.style.display='block';
+});
+reportClose.addEventListener('click', ()=> report.style.display='none');
+
+btnSave.addEventListener('click', ()=>{
+  try{
+    localStorage.setItem('landtool.data', JSON.stringify({ points, lines, triangles, nextName }));
+    showMsg('Saved');
+  }catch(err){ alert('Save failed: '+(err&&err.message||err)); }
+});
+btnLoad.addEventListener('click', ()=>{
+  const d = localStorage.getItem('landtool.data');
+  if(!d) return showMsg('No saved data');
+  try{
+    pushHistory();
+    const o = JSON.parse(d);
+    points = o.points||[];
+    lines = o.lines||[];
+    triangles = o.triangles||[];
+    nextName = o.nextName||computeNextNameFromPoints();
+    if(typeof nextName!=='string'||!/^[A-Z]+$/.test(nextName))
+      nextName = computeNextNameFromPoints();
+    pushHistory();
+  }catch(err){ alert('Load failed: '+(err&&err.message||err)); }
+  scheduleDraw();
+  showMsg('Loaded');
+});
+btnReset.addEventListener('click', ()=>{
+  pushHistory();
+  scale = Number(scaleInput.value) || 10;
+  offsetX = 0; offsetY = 0;
+  scheduleDraw();
+  showMsg('View reset');
+});
+
+btnApplyScale.addEventListener('click', ()=>{
+  const v = Number(scaleInput.value);
+  if(!v||isNaN(v)||v<MIN_SCALE||v>MAX_SCALE) return alert('Invalid scale');
+  pushHistory();
+  scale=v;
+  scheduleDraw();
+  showMsg('Scale applied');
+});
+btnIncScale.addEventListener('click', ()=>{
+  pushHistory();
+  scale = Math.min(MAX_SCALE, Math.round(scale*1.1));
+  scaleInput.value = Math.round(scale);
+  scheduleDraw();
+});
+btnDecScale.addEventListener('click', ()=>{
+  pushHistory();
+  scale = Math.max(MIN_SCALE, Math.round(scale/1.1));
+  scaleInput.value = Math.round(scale);
+  scheduleDraw();
+});
+
+btnApplyDimText.addEventListener('click', ()=>{
+  const v = Number(dimTextInput.value);
+  if(!v||isNaN(v)||v<6||v>72) return alert('Invalid text size');
+  pushHistory();
+  dimensionTextSize = v;
+  scheduleDraw();
+  showMsg('Dimension text size applied');
+});
+btnIncDim.addEventListener('click', ()=>{
+  pushHistory();
+  dimensionTextSize = Math.min(72, Math.round(dimensionTextSize+1));
+  dimTextInput.value = Math.round(dimensionTextSize);
+  scheduleDraw();
+});
+btnDecDim.addEventListener('click', ()=>{
+  pushHistory();
+  dimensionTextSize = Math.max(6, Math.round(dimensionTextSize-1));
+  dimTextInput.value = Math.round(dimensionTextSize);
+  scheduleDraw();
+});
+
+btnExportPNG.addEventListener('click', ()=>{
+  scheduleDraw();
+  const { total, marla, kanal } = calcTotals();
+  const copy = createSafeCanvasCopy(2000);
+  const cctx = copy.getContext('2d');
+  drawAreaOverlayOnContext(cctx, total, marla, kanal);
+  try{
+    copy.toBlob(function(blob){
+      if(!blob){
+        try{
+          const url = copy.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href=url; a.download='land.png'; a.click();
+        }catch(e){ alert('PNG export failed: '+(e&&e.message||e)); }
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href=url; a.download='land.png'; a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }, 'image/png');
+  }catch(err){
+    try{
+      const url = copy.toDataURL('image/png');
+      const a=document.createElement('a');
+      a.href=url; a.download='land.png'; a.click();
+    }catch(e){ alert('PNG export failed: '+(e&&e.message||e)); }
+  }
+});
+
+btnExportPNGHi.addEventListener('click', ()=>{
+  const desired = parseInt(prompt('Enter maximum canvas dimension in CSS pixels (max 4096). Default 3000:', '3000'), 10);
+  const maxPx = Number.isFinite(desired) ? Math.min(4096, Math.max(800, desired)) : 3000;
+  scheduleDraw();
+  const { total, marla, kanal } = calcTotals();
+  const copy = createSafeCanvasCopy(maxPx);
+  const cctx = copy.getContext('2d');
+  drawAreaOverlayOnContext(cctx, total, marla, kanal);
+  try{
+    copy.toBlob(function(blob){
+      if(!blob){
+        try{
+          const url = copy.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href=url; a.download='land_hi.png'; a.click();
+        }catch(e){ alert('PNG export failed: '+(e&&e.message||e)); }
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href=url; a.download='land_hi.png'; a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }, 'image/png');
+  }catch(err){
+    try{
+      const url = copy.toDataURL('image/png');
+      const a=document.createElement('a');
+      a.href=url; a.download='land_hi.png'; a.click();
+    }catch(e){ alert('PNG export failed: '+(e&&e.message||e)); }
+  }
+});
+
+btnExportPDF.addEventListener('click', async ()=>{
+  scheduleDraw();
+  const { total, marla, kanal } = calcTotals();
+  const copy = createSafeCanvasCopy(3000);
+  const cctx = copy.getContext('2d');
+  drawAreaOverlayOnContext(cctx, total, marla, kanal);
+  try{
+    const blob = await new Promise((res,rej)=>{
+      try{
+        copy.toBlob(b=>{
+          if(b) res(b);
+          else rej(new Error('toBlob null'));
+        }, 'image/png');
+      }catch(err){ rej(err); }
+    });
+    const arrayBuffer = await blob.arrayBuffer();
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.create();
+    let page = pdfDoc.addPage([595.28,841.89]);
+    const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const pngImg = await pdfDoc.embedPng(new Uint8Array(arrayBuffer));
+    const pageW = page.getWidth(), pageH = page.getHeight();
+    const imgW = copy.width / DPR, imgH = copy.height / DPR;
+    const maxW = pageW*0.9, maxH = pageH*0.6;
+    const scaleImg = Math.min(maxW/imgW, maxH/imgH,1);
+    const drawW = imgW*scaleImg, drawH = imgH*scaleImg;
+    const x = (pageW-drawW)/2, y = pageH - drawH - 40;
+    page.drawImage(pngImg,{ x, y, width: drawW, height: drawH });
+    let textY = y-18;
+    if(textY < 60){
+      page = pdfDoc.addPage([595.28,841.89]);
+      textY = page.getHeight()-40;
+    }
+    page.drawText(`Total Area: ${isFinite(total) ? fmt(total) : '0.00'} ft²`, { x:40, y:textY, size:12, font:helv });
+    page.drawText(`Marla: ${isFinite(marla) ? fmt(marla) : '0.00'} | Kanal: ${isFinite(kanal) ? fmt(kanal) : '0.00'}`, { x:40, y:textY-16, size:12, font:helv });
+    let cursorY = textY-36;
+    function write(txt,size=10){
+      if(cursorY < 40){
+        page = pdfDoc.addPage([595.28,841.89]);
+        cursorY = page.getHeight()-40;
+      }
+      page.drawText(txt,{ x:40, y:cursorY, size, font:helv });
+      cursorY -= (size+6);
+    }
+    write('Saved triangle areas:',12);
+    for(let i=0;i<triangles.length;i++){
+      const t = triangles[i];
+      write(`${i+1}) ${t.pts.join('-')} -> ${isFinite(t.area)?fmt(t.area):'0.00'} ft²`,10);
+    }
+    const pdfBytes = await pdfDoc.save();
+    const outBlob = new Blob([pdfBytes],{ type:'application/pdf' });
+    const url = URL.createObjectURL(outBlob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'land_report_A4.pdf'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }catch(err){
+    alert('PDF export failed: '+(err&&err.message||err));
+  }
+});
+
+/* Pan Mode toggle */
+btnPan.addEventListener('click', ()=>{
+  isPanMode = !isPanMode;
+  btnPan.classList.toggle('active', isPanMode);
+  if(isPanMode){
+    mode = null; dragStart = null; dragPreview = null; triPick = []; twoSession = null;
+    showMsg('Pan Mode ON — drag to pan, pinch to zoom');
+  } else {
+    showMsg('Pan Mode OFF');
+  }
+});
+
+/* keyboard shortcuts for undo/redo (desktop) */
+window.addEventListener('keydown',(e)=>{
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){
+    e.preventDefault(); undo();
+  }
+  if((e.ctrlKey||e.metaKey) &&
+     (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){
+    e.preventDefault(); redo();
+  }
+});
+
+/* init */
+pushHistory();
+updateContainerHeight();  // sets canvas height
+scheduleDraw();
+window.addEventListener('resize', updateContainerHeight);
+window.addEventListener('orientationchange', updateContainerHeight);
+
+/* export helpers */
+function createSafeCanvasCopy(maxCssPx = 2000){
+  const srcW = canvas.width, srcH = canvas.height;
+  const cssW = srcW / DPR, cssH = srcH / DPR;
+  const maxDim = Math.max(cssW, cssH);
+  const scaleDown = maxDim > maxCssPx ? (maxCssPx / maxDim) : 1;
+  const destCssW = Math.max(1, Math.round(cssW * scaleDown)),
+        destCssH = Math.max(1, Math.round(cssH * scaleDown));
+  const destW = Math.max(1, Math.floor(destCssW * DPR)),
+        destH = Math.max(1, Math.floor(destCssH * DPR));
+  const out = document.createElement('canvas');
+  out.width = destW; out.height = destH;
+  out.style.width = destCssW+'px'; out.style.height = destCssH+'px';
+  const octx = out.getContext('2d');
+  octx.drawImage(canvas,0,0,srcW,srcH,0,0,destW,destH);
+  return out;
+}
+function drawAreaOverlayOnContext(context, total, marla, kanal){
+  const cssW = context.canvas.width / DPR;
+  const margin = 12;
+  const maxBoxW = Math.max(60, cssW - margin*2);
+  const boxW = Math.min(520, Math.floor(maxBoxW));
+  const boxH = 46;
+  context.save();
+  context.fillStyle = "rgba(255,255,255,0.92)";
+  context.fillRect(margin, margin, boxW, boxH);
+  context.fillStyle = "black";
+  const fontSize = Math.max(10, Math.min(20, Math.floor(16*(boxW/520))));
+  context.font = fontSize + "px Arial";
+  const text1 = `Total: ${isFinite(total) ? fmt(total) : '0.00'} ft²`;
+  const text2 = `Marla: ${isFinite(marla) ? fmt(marla) : '0.00'} | Kanal: ${isFinite(kanal) ? fmt(kanal) : '0.00'}`;
+  context.fillText(text1, margin+8, margin+18);
+  context.fillText(text2, margin+8, margin+18+fontSize+4);
+  context.restore();
+}
+function calcTotals(){
+  const total = triangles.reduce((s,t)=>s+(isFinite(t.area)?t.area:0),0);
+  const marla = total/272.25;
+  const kanal = marla/20;
+  return { total, marla, kanal };
+}
+</script>
+</body>
+</html>
